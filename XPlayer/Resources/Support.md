@@ -46,6 +46,8 @@ paused, and the selected speed carries over to the next video. These controls
 work with native and MobileVLCKit playback. VoiceOver users can also choose the
 15-second skip actions on the speed button.
 
+In Library, tap Select, choose one or more videos, then tap Share and choose AirDrop or another destination. To share a single video, you can also long-press it and tap Share Video. Sharing sends the original video files.
+
 ## Folders and playlists
 
 Use … → New Folder to create a folder. Long-press a file or folder to move it,

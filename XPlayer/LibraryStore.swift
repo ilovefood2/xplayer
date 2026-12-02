@@ -336,6 +336,17 @@ final class LibraryStore: ObservableObject {
     func exists(_ path: String) -> Bool { entries.contains { $0.path == path && !$0.isFolder } }
     func fileURL(_ path: String) throws -> URL { try LibraryFiles.url(path, root: root) }
 
+    func shareFiles(for items: [VideoEntry]) throws -> [URL] {
+        try items.map { item in
+            let url = try fileURL(item.path)
+            guard !item.isFolder, LibraryFiles.extensions.contains(url.pathExtension.lowercased()),
+                  try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw LibraryError(message: "Choose video files to share.")
+            }
+            return url
+        }
+    }
+
     private func save(_ value: [Playlist], favorites: Set<String>? = nil, positions: [String: Double]? = nil) throws {
         guard metadataReadable else { throw LibraryError(message: "Library changes are disabled because the saved library could not be read. Restore playlists.json before editing.") }
         let encoder = JSONEncoder()

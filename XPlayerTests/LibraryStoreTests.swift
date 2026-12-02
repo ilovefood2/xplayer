@@ -19,6 +19,21 @@ final class LibraryStoreTests: XCTestCase {
         try Data("test video bytes".utf8).write(to: target)
     }
 
+    @MainActor func testSharingUsesOriginalFilesAndRejectsMissingOrReplacedVideos() throws {
+        let library = store()
+        try video("Trip/one.MKV", root: library.root)
+        try video("two.mp4", root: library.root)
+        library.refresh()
+        let videos = library.videos()
+        XCTAssertEqual(try library.shareFiles(for: videos), try videos.map { try library.fileURL($0.path) })
+        XCTAssertThrowsError(try library.shareFiles(for: library.entries))
+        let first = try library.fileURL(videos[0].path)
+        try FileManager.default.removeItem(at: first)
+        XCTAssertThrowsError(try library.shareFiles(for: videos))
+        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try library.shareFiles(for: videos))
+    }
+
     @MainActor func testFolderImportPreservesHierarchyAndNeverOverwrites() throws {
         let library = store()
         let source = temporary.appendingPathComponent("Trip")

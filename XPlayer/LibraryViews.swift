@@ -67,6 +67,16 @@ enum ImportSelection: String, Identifiable {
     var id: String { rawValue }
 }
 
+private struct VideoShareSheet: UIViewControllerRepresentable, Identifiable {
+    let id = UUID()
+    let files: [URL]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: files, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
 struct FolderScreen: View {
     let folder: String
     @EnvironmentObject private var library: LibraryStore
@@ -80,6 +90,7 @@ struct FolderScreen: View {
     @State private var selectedImportURLs: [URL] = []
     @State private var moving: VideoEntry?
     @State private var deleting: [VideoEntry] = []
+    @State private var sharing: VideoShareSheet?
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var networkVideo = false
@@ -128,10 +139,8 @@ struct FolderScreen: View {
                                         try library.rename(entry, to: $0)
                                     }
                                 }
-                                if !entry.isFolder, let url = try? library.fileURL(entry.path) {
-                                    ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
-                                }
                                 if !entry.isFolder {
+                                    Button("Share Video", systemImage: "square.and.arrow.up") { share([entry]) }
                                     Button(library.favorites.contains(entry.path) ? "Remove from Favorites" : "Add to Favorites", systemImage: "heart") {
                                         library.perform { try library.toggleFavorite(entry.path) }
                                     }
@@ -210,6 +219,17 @@ struct FolderScreen: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if selecting {
+                let items = visible.filter { selected.contains($0.path) }
+                Button("Share", systemImage: "square.and.arrow.up") { share(items) }
+                    .buttonStyle(.bordered)
+                    .disabled(items.isEmpty || items.contains(where: \.isFolder))
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .background(.bar)
+            }
+        }
+        .sheet(item: $sharing) { $0 }
         .sheet(isPresented: $networkVideo) { NetworkVideoSheet() }
         .sheet(isPresented: $about) { NavigationStack { AboutView() } }
         .sheet(item: $nameRequest) { NameSheet(request: $0) }
@@ -240,6 +260,10 @@ struct FolderScreen: View {
                 deleting = []
             }
         } message: { Text("This deletes the local copies and removes them from playlists and favorites. All videos inside selected folders are included. Your original imported files are unchanged.") }
+    }
+
+    private func share(_ items: [VideoEntry]) {
+        library.perform { sharing = VideoShareSheet(files: try library.shareFiles(for: items)) }
     }
 
     private func play(_ entry: VideoEntry) {
