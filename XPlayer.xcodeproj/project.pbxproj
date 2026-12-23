@@ -36,6 +36,7 @@
 		944FA0223DF8F7C78BE8532C /* clip.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 7A25B2379F2AE2B7B88B0F28 /* clip.mp4 */; };
 		996B8546FAC585FC062B2F4D /* ThirdPartyNotices.md in Resources */ = {isa = PBXBuildFile; fileRef = 0218B0A16761F19D26D4D5D5 /* ThirdPartyNotices.md */; };
 		9AD29850C7860F47E6375EBE /* MobileVLCKit.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4B6D2E4D476A7E78B754019D /* MobileVLCKit.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		9EFE2AF1787D325A50B4A668 /* PlayerLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CEED11CFE500CE3EE31324A /* PlayerLayoutTests.swift */; };
 		A3FE0E366E66800D362D4CD7 /* Support.md in Resources */ = {isa = PBXBuildFile; fileRef = 549DE771ECEF0CE37832A5A1 /* Support.md */; };
 		A88335CDAA0E48C526C9521C /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B653AC7D19150C69805B9408 /* AboutView.swift */; };
 		AD7E6CB885002D6B997B5329 /* finder.m2ts in Resources */ = {isa = PBXBuildFile; fileRef = 545014A6BECDBC1705FE3AA8 /* finder.m2ts */; };
@@ -103,6 +104,7 @@
 		51BD5905938CAC51EBB7BC87 /* PlaybackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackTests.swift; sourceTree = "<group>"; };
 		545014A6BECDBC1705FE3AA8 /* finder.m2ts */ = {isa = PBXFileReference; path = finder.m2ts; sourceTree = "<group>"; };
 		549DE771ECEF0CE37832A5A1 /* Support.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Support.md; sourceTree = "<group>"; };
+		5CEED11CFE500CE3EE31324A /* PlayerLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerLayoutTests.swift; sourceTree = "<group>"; };
 		5EB1BF2AF54DC1EE28FC7370 /* controls.mp4 */ = {isa = PBXFileReference; path = controls.mp4; sourceTree = "<group>"; };
 		6CA5B4B2D6CA1DC81FA48196 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7A25B2379F2AE2B7B88B0F28 /* clip.mp4 */ = {isa = PBXFileReference; path = clip.mp4; sourceTree = "<group>"; };
@@ -188,6 +190,7 @@
 				9DDD3E055EB0BFF3E2923BCE /* FeatureTests.swift */,
 				DA503BABDD8543D51F68B5EA /* LibraryStoreTests.swift */,
 				51BD5905938CAC51EBB7BC87 /* PlaybackTests.swift */,
+				5CEED11CFE500CE3EE31324A /* PlayerLayoutTests.swift */,
 				E39A8FB179B3EEEFB222126A /* ReleaseResourcesTests.swift */,
 				90A8BA13245045940F6CDC57 /* VideoHTTPServer.swift */,
 				BDE563177C1151662CB34F0E /* Fixtures */,
@@ -420,6 +423,7 @@
 				C534CD49A463155CB0182C39 /* FeatureTests.swift in Sources */,
 				1DF23E3BE3AD342A236D4831 /* LibraryStoreTests.swift in Sources */,
 				7890DC95312D9E7A643C0766 /* PlaybackTests.swift in Sources */,
+				9EFE2AF1787D325A50B4A668 /* PlayerLayoutTests.swift in Sources */,
 				F285D6B19DFE307821CBCF7A /* ReleaseResourcesTests.swift in Sources */,
 				65200DFEB331A3D565365015 /* VideoHTTPServer.swift in Sources */,
 			);
@@ -595,7 +599,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 468U2JDYD3;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -615,7 +619,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 4.11.147;
+				MARKETING_VERSION = 4.11.148;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -663,7 +667,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 147;
+				CURRENT_PROJECT_VERSION = 148;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 468U2JDYD3;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -677,7 +681,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 4.11.147;
+				MARKETING_VERSION = 4.11.148;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

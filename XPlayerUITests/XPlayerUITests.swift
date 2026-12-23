@@ -205,6 +205,69 @@ final class XPlayerUITests: XCTestCase {
         try await checkSeekingAndSpeed(extension: "mkv")
     }
 
+    @MainActor func testMiniPlayerKeepsPlaybackWhileBrowsing() async throws {
+        let bundle = Bundle(for: Self.self)
+        let mp4 = try XCTUnwrap(bundle.url(forResource: "seek", withExtension: "mp4"))
+        let mkv = try XCTUnwrap(bundle.url(forResource: "seek", withExtension: "mkv"))
+        let server = try VideoHTTPServer(files: ["/seek.mp4": Data(contentsOf: mp4), "/seek.mkv": Data(contentsOf: mkv)])
+        defer { server.stop() }
+        let ready = expectation(description: "Mini player fixtures ready")
+        server.start { ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 5)
+        let port = try XCTUnwrap(server.port)
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launch()
+
+        for ext in ["mp4", "mkv"] {
+            selectTab("Library", in: app)
+            app.buttons["Library actions"].tap()
+            app.buttons["Open Network Video"].tap()
+            let field = app.textFields["networkURL"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText("http://127.0.0.1:\(port)/seek.\(ext)")
+            app.buttons["Play"].tap()
+
+            let minimize = app.buttons["Minimize video"]
+            XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+            minimize.tap()
+            let expand = app.buttons["expandVideo"]
+            XCTAssertTrue(expand.waitForExistence(timeout: 5))
+            XCTAssertLessThan(expand.frame.width, largestWindow(app).width)
+            let toggle = app.buttons["miniPlayPause"]
+            let playing = expectation(for: NSPredicate(format: "label == 'Pause video'"), evaluatedWith: toggle)
+            await fulfillment(of: [playing], timeout: 5)
+
+            selectTab("Playlists", in: app)
+            XCTAssertTrue(app.navigationBars["Playlists"].waitForExistence(timeout: 5))
+            XCTAssertTrue(expand.exists)
+            XCTAssertEqual(toggle.label, "Pause video")
+            capture("Floating \(ext.uppercased()) player while browsing", from: XCUIScreen.main)
+            if ext == "mp4" {
+                XCUIDevice.shared.orientation = .landscapeLeft
+                let rotated = expectation(for: NSPredicate { _, _ in
+                    let window = self.largestWindow(app)
+                    return window.width > window.height && window.contains(expand.frame) && toggle.isHittable
+                }, evaluatedWith: app)
+                await fulfillment(of: [rotated], timeout: 5)
+                XCTAssertEqual(toggle.label, "Pause video")
+                capture("Floating player in landscape", from: XCUIScreen.main)
+            }
+            toggle.tap()
+            let paused = expectation(for: NSPredicate(format: "label == 'Play video'"), evaluatedWith: toggle)
+            await fulfillment(of: [paused], timeout: 5)
+            expand.tap()
+            XCTAssertTrue(app.navigationBars["seek.\(ext)"].waitForExistence(timeout: 5))
+            XCTAssertFalse(expand.exists)
+            minimize.tap()
+            app.buttons["closeMiniPlayer"].tap()
+            XCTAssertTrue(app.navigationBars["Playlists"].waitForExistence(timeout: 5))
+            XCTAssertFalse(expand.exists)
+        }
+    }
+
     @MainActor private func checkSeekingAndSpeed(extension ext: String) async throws {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seek", withExtension: ext))
         let server = try VideoHTTPServer(files: ["/seek.\(ext)": Data(contentsOf: fixture)])
@@ -273,8 +336,8 @@ final class XPlayerUITests: XCTestCase {
         app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width * $0.height < $1.width * $1.height } ?? .zero
     }
 
-    @MainActor private func capture(_ name: String, from app: XCUIApplication) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    @MainActor private func capture(_ name: String, from source: XCUIScreenshotProviding) {
+        let attachment = XCTAttachment(screenshot: source.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

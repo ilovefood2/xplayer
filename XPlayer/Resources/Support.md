@@ -82,6 +82,10 @@ Repeat (All or One), turn on Shuffle, or share the video.
 
 ## Background, Picture in Picture, and AirPlay
 
+Tap the minimize button in the player toolbar to keep video playing in a small
+window while browsing xplayer. Tap the floating video to return to full size.
+The mini player has play, pause, and close controls.
+
 By default, audio keeps playing when you leave xplayer or lock the screen; turn
 this off in Help & About → Play Audio in Background. Apple-format videos (MP4,
 M4V, MOV) can continue in Picture in Picture, and the lock screen and Control

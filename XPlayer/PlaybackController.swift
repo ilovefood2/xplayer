@@ -73,7 +73,8 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     @Published private(set) var vlcDuration: Double = 0
     @Published private(set) var vlcSeekable = false
     @Published private(set) var playbackSpeed: Float = 1
-    @Published var isPresented = false
+    @Published private(set) var isPresented = false
+    @Published private(set) var isMinimized = false
     @Published private(set) var paths: [String] = []
     @Published private(set) var index = 0
     @Published var error: String?
@@ -182,8 +183,24 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         }
         queue = ordered
         index = current
+        isMinimized = false
         isPresented = true
         loadCurrent()
+    }
+
+    func minimize() {
+        guard isPresented else { return }
+        isMinimized = true
+    }
+
+    func expand() {
+        isMinimized = false
+    }
+
+    func close() {
+        stop()
+        isPresented = false
+        isMinimized = false
     }
 
     func next() {
@@ -725,6 +742,7 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         let controller = AVPlayerViewController()
         controller.player = playback.player
         controller.view.accessibilityIdentifier = "nativeVideo"
+        controller.overrideUserInterfaceStyle = .dark
         controller.allowsPictureInPicturePlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         controller.delegate = context.coordinator
@@ -741,6 +759,8 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         return controller
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        controller.showsPlaybackControls = !playback.isMinimized
+        controller.canStartPictureInPictureAutomaticallyFromInline = !playback.isMinimized
         context.coordinator.onInteraction = onInteraction
         context.coordinator.onSkip = onSkip
     }
@@ -781,8 +801,11 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         }
         func playerViewController(_ playerViewController: AVPlayerViewController,
                                   restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-            MainActor.assumeIsolated { playback.isPresented = true }
-            completionHandler(true)
+            let restored = MainActor.assumeIsolated {
+                playback.expand()
+                return playback.isPresented
+            }
+            completionHandler(restored)
         }
         @objc func tapped() { onInteraction() }
         @objc func doubleTapped(_ tap: UITapGestureRecognizer) {
@@ -818,56 +841,48 @@ struct PlayerScreen: View {
     @State private var seekFeedback: Double?
     @State private var seekInteraction = UUID()
     private var playing: Bool { playback.vlcPlayer != nil ? playback.vlcIsPlaying : nativePlaying }
+    private var minimized: Bool { playback.isMinimized }
+    private var fullControls: Bool { controlsVisible && !minimized }
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if playback.vlcPlayer != nil {
-                    ZStack(alignment: .bottom) {
-                        VLCVideoPlayer(playback: playback)
-                            .overlay {
-                                GeometryReader { geometry in
-                                    Color.clear.contentShape(Rectangle())
-                                        .gesture(SpatialTapGesture(count: 2).exclusively(before: SpatialTapGesture()).onEnded { tap in
-                                            switch tap {
-                                            case .first(let value): skip(value.location.x < geometry.size.width / 2 ? -15 : 15)
-                                            case .second: toggleControls()
-                                            }
-                                        })
-                                        .accessibilityRepresentation {
-                                            Button(controlsVisible && playing && !voiceOverEnabled ? "Hide playback controls" : "Show playback controls", action: toggleControls)
-                                                .accessibilityIdentifier("playerVideo")
-                                                .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
-                                                .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
-                                        }
-                                }
-                            }
-                        if controlsVisible {
-                            VLCPlaybackControls(playback: playback) { editing in
-                                scrubbing = editing
-                                showControls()
-                            }
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
-                            .padding(16)
+                videoSurface
+                    .accessibilityHidden(minimized)
+                    .overlay {
+                        if minimized {
+                            Button(action: playback.expand) { Color.clear.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Expand video")
+                                .accessibilityIdentifier("expandVideo")
                         }
                     }
-                } else {
-                    NativeVideoPlayer(playback: playback, onInteraction: showControls, onSkip: skip)
-                        .overlay(alignment: .bottom) {
-                            if let text = playback.subtitleText {
-                                Text(text)
-                                    .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                                    .foregroundStyle(.white).shadow(color: .black, radius: 2)
-                                    .padding(.horizontal, 12).padding(.vertical, 6)
-                                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
-                                    .padding(.bottom, controlsVisible ? 72 : 28).padding(.horizontal, 24)
-                                    .allowsHitTesting(false).accessibilityIdentifier("subtitleText")
-                            }
+                if minimized {
+                    HStack(spacing: 0) {
+                        Text(playback.title).font(.subheadline).lineLimit(1)
+                            .padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            if playing { playback.pause() } else { playback.resume() }
+                        } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill").frame(width: 44, height: 44).contentShape(Rectangle())
                         }
+                        .accessibilityLabel(playing ? "Pause video" : "Play video")
+                        .accessibilityIdentifier("miniPlayPause")
+                        Button(action: playback.close) {
+                            Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Close video")
+                        .accessibilityIdentifier("closeMiniPlayer")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .background(.ultraThinMaterial)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("miniPlayerControls")
                 }
-                if let error = playback.error {
+                if let error = playback.error, !minimized {
                     Text(error).font(.callout).foregroundStyle(.orange).padding().accessibilityIdentifier("playbackError")
                 }
-                if controlsVisible && playback.vlcPlayer == nil && playback.paths.count > 1 {
+                if fullControls && playback.vlcPlayer == nil && playback.paths.count > 1 {
                     HStack {
                         Button { playback.previous() } label: { Label("Previous", systemImage: "backward.end.fill") }
                             .disabled(playback.index == 0)
@@ -880,7 +895,7 @@ struct PlayerScreen: View {
                 }
             }
             .overlay(alignment: .top) {
-                if let resumed = playback.resumedFrom {
+                if let resumed = playback.resumedFrom, !minimized {
                     HStack(spacing: 12) {
                         Text("Resumed at \(DurationText.format(resumed))").font(.subheadline)
                         Button("Start Over") { playback.startOver() }.font(.subheadline.weight(.semibold))
@@ -895,50 +910,32 @@ struct PlayerScreen: View {
                 }
             }
             .overlay(alignment: (seekFeedback ?? 15) < 0 ? .leading : .trailing) {
-                if let seekFeedback {
+                if let seekFeedback, !minimized {
                     Label("15 seconds", systemImage: seekFeedback < 0 ? "gobackward.15" : "goforward.15")
                         .font(.headline).padding().background(.ultraThinMaterial, in: Capsule()).padding(24)
                         .allowsHitTesting(false).accessibilityIdentifier("seekFeedback")
                         .accessibilityLabel(seekFeedback < 0 ? "Back 15 seconds" : "Forward 15 seconds")
                 }
             }
-            .ignoresSafeArea(edges: controlsVisible ? [] : .all)
+            .ignoresSafeArea(edges: !controlsVisible && !minimized ? .all : [])
             .background(.black)
-            .navigationTitle(playback.title)
+            .navigationTitle(minimized ? "" : playback.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(controlsVisible ? .visible : .hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Done", systemImage: "xmark") { playback.isPresented = false }.labelStyle(.iconOnly) }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if playback.hasOptions {
-                        Button("Playback options", systemImage: "ellipsis.circle") { showingOptions = true; showControls() }
-                            .labelStyle(.iconOnly).accessibilityIdentifier("playerOptions")
-                            .popover(isPresented: $showingOptions) { PlayerOptionsPanel(playback: playback) }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(playback.speedLabel) { showingSpeed = true; showControls() }
-                        .accessibilityLabel("Playback speed, \(playback.speedLabel)")
-                        .accessibilityIdentifier("playbackSpeed")
-                        .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
-                        .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
-                        .popover(isPresented: $showingSpeed) {
-                            VStack(spacing: 16) {
-                                HStack { Text("Playback speed"); Spacer(); Text(playback.speedLabel).monospacedDigit() }
-                                Slider(value: Binding(get: { playback.playbackSpeed }, set: playback.setPlaybackSpeed), in: 0.25...2, step: 0.25)
-                                    .accessibilityLabel("Playback speed")
-                                    .accessibilityValue(playback.speedLabel)
-                                HStack { Text("0.25×"); Spacer(); Text("2×") }.font(.caption).foregroundStyle(.secondary)
-                            }.padding(20).frame(width: 280).presentationCompactAdaptation(.popover)
-                        }
-                }
-            }
+            .toolbar(fullControls ? .visible : .hidden, for: .navigationBar)
+            .toolbar { playerToolbar }
         }
-        .statusBarHidden(!controlsVisible)
+        .statusBarHidden(!controlsVisible && !minimized)
         .onReceive(playback.player.publisher(for: \.timeControlStatus)) { nativePlaying = $0 == .playing }
         .onChange(of: playing) { _, _ in showControls() }
         .onChange(of: playback.index) { _, _ in showControls() }
-        .onChange(of: playback.error) { _, _ in showControls() }
+        .onChange(of: playback.error) { _, error in
+            if error != nil { playback.expand() }
+            showControls()
+        }
+        .onChange(of: minimized) { _, minimized in
+            UIApplication.shared.isIdleTimerDisabled = !minimized
+            showControls()
+        }
         .onChange(of: voiceOverEnabled) { _, _ in showControls() }
         .onChange(of: showingSpeed) { _, _ in showControls() }
         .onChange(of: showingOptions) { _, _ in showControls() }
@@ -949,14 +946,94 @@ struct PlayerScreen: View {
         }
         .task(id: interaction) {
             // Panels keep the controls (and themselves) on screen while open.
-            guard controlsVisible, playing, !scrubbing, !showingSpeed, !showingOptions, !voiceOverEnabled, playback.error == nil else { return }
+            guard fullControls, playing, !scrubbing, !showingSpeed, !showingOptions, !voiceOverEnabled, playback.error == nil else { return }
             let currentInteraction = interaction
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
             guard !Task.isCancelled, interaction == currentInteraction else { return }
             withAnimation { controlsVisible = false }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; playback.stop() }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = !minimized }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    @ViewBuilder private var videoSurface: some View {
+        if playback.vlcPlayer != nil {
+            ZStack(alignment: .bottom) {
+                VLCVideoPlayer(playback: playback)
+                    .overlay {
+                        if !minimized {
+                            GeometryReader { geometry in
+                                Color.clear.contentShape(Rectangle())
+                                    .gesture(SpatialTapGesture(count: 2).exclusively(before: SpatialTapGesture()).onEnded { tap in
+                                        switch tap {
+                                        case .first(let value): skip(value.location.x < geometry.size.width / 2 ? -15 : 15)
+                                        case .second: toggleControls()
+                                        }
+                                    })
+                                    .accessibilityRepresentation {
+                                        Button(controlsVisible && playing && !voiceOverEnabled ? "Hide playback controls" : "Show playback controls", action: toggleControls)
+                                            .accessibilityIdentifier("playerVideo")
+                                            .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
+                                            .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
+                                    }
+                                }
+                        }
+                    }
+                if fullControls {
+                    VLCPlaybackControls(playback: playback) { editing in
+                        scrubbing = editing
+                        showControls()
+                    }
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .padding(16)
+                }
+            }
+        } else {
+            NativeVideoPlayer(playback: playback, onInteraction: showControls, onSkip: skip)
+                .overlay(alignment: .bottom) {
+                    if let text = playback.subtitleText, !minimized {
+                        Text(text)
+                            .font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                            .foregroundStyle(.white).shadow(color: .black, radius: 2)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                            .padding(.bottom, controlsVisible ? 72 : 28).padding(.horizontal, 24)
+                            .allowsHitTesting(false).accessibilityIdentifier("subtitleText")
+                    }
+                }
+        }
+    }
+
+    @ToolbarContentBuilder private var playerToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarLeading) {
+            Button("Done", systemImage: "xmark", action: playback.close).labelStyle(.iconOnly)
+            Button("Minimize video", systemImage: "chevron.down", action: playback.minimize)
+                .labelStyle(.iconOnly)
+                .disabled(playback.error != nil)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            if playback.hasOptions {
+                Button("Playback options", systemImage: "ellipsis.circle") { showingOptions = true; showControls() }
+                    .labelStyle(.iconOnly).accessibilityIdentifier("playerOptions")
+                    .popover(isPresented: $showingOptions) { PlayerOptionsPanel(playback: playback) }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(playback.speedLabel) { showingSpeed = true; showControls() }
+                .accessibilityLabel("Playback speed, \(playback.speedLabel)")
+                .accessibilityIdentifier("playbackSpeed")
+                .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
+                .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
+                .popover(isPresented: $showingSpeed) {
+                    VStack(spacing: 16) {
+                        HStack { Text("Playback speed"); Spacer(); Text(playback.speedLabel).monospacedDigit() }
+                        Slider(value: Binding(get: { playback.playbackSpeed }, set: playback.setPlaybackSpeed), in: 0.25...2, step: 0.25)
+                            .accessibilityLabel("Playback speed")
+                            .accessibilityValue(playback.speedLabel)
+                        HStack { Text("0.25×"); Spacer(); Text("2×") }.font(.caption).foregroundStyle(.secondary)
+                    }.padding(20).frame(width: 280).presentationCompactAdaptation(.popover)
+                }
+        }
     }
     private func showControls() {
         withAnimation { controlsVisible = true }
