@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AVFoundation
+import AVKit
 import Combine
 import UIKit
 import MobileVLCKit
@@ -7,6 +8,71 @@ import XCTest
 @testable import XPlayer
 
 final class PlaybackTests: XCTestCase {
+    @MainActor private func hasVideoFrame(_ video: VLCVideoView) -> Bool {
+        if #available(iOS 17.4, *) { return video.displayLayer.isReadyForDisplay }
+        return video.displayLayer.sampleBufferRenderer.status == .rendering
+    }
+
+    @MainActor private func withPlayingMKV(_ check: @MainActor (PlaybackController) async throws -> Void) async throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let library = LibraryStore(root: temporary.appendingPathComponent("Videos"), metadata: temporary.appendingPathComponent("playlists.json"))
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seek", withExtension: "mkv"))
+        try FileManager.default.copyItem(at: fixture, to: library.root.appendingPathComponent("seek.mkv"))
+        library.refresh()
+        let playback = PlaybackController()
+        let window = try XCTUnwrap((UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first)
+        let video = playback.vlcVideoView
+        video.frame = window.bounds
+        window.addSubview(video)
+        defer { playback.close(); video.removeFromSuperview() }
+        playback.play(["seek.mkv"], library: library)
+        try await waitUntil { hasVideoFrame(video) && playback.vlcTime > 0 }
+        try await check(playback)
+    }
+
+    @MainActor func testBackgroundKeepsVideoTrackAndDisplayReady() async throws {
+        try await withPlayingMKV { playback in
+            let vlc = try XCTUnwrap(playback.vlcPlayer)
+            let track = vlc.currentVideoTrackIndex
+            XCTAssertGreaterThanOrEqual(track, 0)
+            XCTAssertEqual(playback.player.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible)
+            if AVPictureInPictureController.isPictureInPictureSupported() {
+                let pip = try XCTUnwrap(playback.vlcPictureInPicture)
+                XCTAssertTrue(pip.canStartPictureInPictureAutomaticallyFromInline)
+                XCTAssertTrue(pip.contentSource?.sampleBufferDisplayLayer === playback.vlcVideoView.displayLayer)
+                try await waitUntil { pip.isPictureInPicturePossible }
+            }
+            playback.minimize()
+            let start = playback.vlcTime
+            playback.enterBackground()
+            try await waitUntil { playback.vlcTime > start + 0.5 }
+            XCTAssertEqual(vlc.currentVideoTrackIndex, track)
+            playback.expand()
+            XCTAssertTrue(hasVideoFrame(playback.vlcVideoView))
+            XCTAssertTrue(playback.vlcPlayer === vlc)
+            playback.close()
+            XCTAssertNil(playback.vlcPictureInPicture)
+        }
+    }
+
+    @MainActor func testSystemPictureInPictureCanPlayAndRestoreMKV() async throws {
+        try XCTSkipUnless(AVPictureInPictureController.isPictureInPictureSupported(), "System PiP unavailable")
+        try await withPlayingMKV { playback in
+            let pip = try XCTUnwrap(playback.vlcPictureInPicture)
+            try await waitUntil { pip.isPictureInPicturePossible && playback.vlcTime > 0 }
+            pip.startPictureInPicture()
+            try await waitUntil { pip.isPictureInPictureActive }
+            playback.enterBackground()
+            let position = playback.vlcTime
+            try await waitUntil { playback.vlcTime > position + 1 }
+            XCTAssertTrue(pip.isPictureInPictureActive)
+            playback.enterForeground()
+            try await waitUntil { !pip.isPictureInPictureActive && !playback.isPictureInPictureActive }
+            XCTAssertTrue(hasVideoFrame(playback.vlcVideoView))
+        }
+    }
+
     @MainActor func testRealVideoDecodesAndPlaylistAdvancesAutomatically() async throws {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -133,7 +199,8 @@ final class PlaybackTests: XCTestCase {
             try await waitUntil {
                 (vlc.media?.statistics.decodedVideo ?? 0) > 0 &&
                 (vlc.media?.statistics.decodedAudio ?? 0) > 0 &&
-                (vlc.media?.statistics.displayedPictures ?? 0) > 0 && playback.vlcSeekable
+                (vlc.media?.statistics.displayedPictures ?? 0) > 0 && playback.vlcSeekable &&
+                hasVideoFrame(playback.vlcVideoView)
             }
             playback.seekVLC(to: 0.65)
             try await waitUntil { playback.vlcTime > 3 }
@@ -194,7 +261,8 @@ final class PlaybackTests: XCTestCase {
             try await waitUntil {
                 (vlc.media?.statistics.decodedVideo ?? 0) > 0 &&
                 (vlc.media?.statistics.decodedAudio ?? 0) > 0 &&
-                (vlc.media?.statistics.displayedPictures ?? 0) > 0 && playback.vlcSeekable
+                (vlc.media?.statistics.displayedPictures ?? 0) > 0 && playback.vlcSeekable &&
+                hasVideoFrame(playback.vlcVideoView)
             }
             playback.seekVLC(to: 0.6)
             try await waitUntil { playback.vlcTime > 2 }

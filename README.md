@@ -12,7 +12,7 @@ or analytics.
 - Browse and play SMB (Mac, PC, NAS) and WebDAV shares; passwords are kept in the Keychain.
 - Thumbnails, durations, sizes, and watch progress; sort by name, date added or modified, or size.
 - Resume where you stopped; subtitles from SRT/WebVTT/ASS/SSA files or embedded tracks; switch audio language.
-- Repeat or shuffle; background audio with lock-screen controls; Picture in Picture and AirPlay for Apple formats.
+- Repeat or shuffle, background audio with lock-screen controls, Picture in Picture for both playback engines, and AirPlay for Apple formats.
 - Rename videos (subtitle files follow) and share them through the system share sheet.
 - Double-tap left/right to skip 15 seconds; adjust playback speed from 0.25× to 2×.
 - Reorder playlists and play them in sequence using native playback controls.

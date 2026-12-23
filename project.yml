@@ -9,8 +9,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: 468U2JDYD3
-    MARKETING_VERSION: "4.11.148"
-    CURRENT_PROJECT_VERSION: "148"
+    MARKETING_VERSION: "4.11.149"
+    CURRENT_PROJECT_VERSION: "149"
 targets:
   XPlayer:
     type: application
@@ -23,6 +23,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ilovefood2.xplayer
         INFOPLIST_FILE: XPlayer/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: XPlayer/VLCVideoOutput.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
   XPlayerTests:

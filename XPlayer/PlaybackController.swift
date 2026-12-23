@@ -32,8 +32,7 @@ private final class VLCShutdown {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
-            let player = handoff.takeRetainedValue()
-            player.drawable = nil
+            handoff.release()
         }
     }
 }
@@ -65,7 +64,9 @@ struct QueueItem: Equatable {
 @MainActor
 final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     let player = AVPlayer()
-    let vlcVideoView = UIView()
+    fileprivate weak var nativeVideoController: AVPlayerViewController?
+    let vlcVideoView = VLCVideoView()
+    private(set) var vlcPictureInPicture: AVPictureInPictureController?
     @Published private(set) var vlcPlayer: VLCMediaPlayer?
     @Published private(set) var vlcIsPlaying = false
     @Published private(set) var vlcPosition: Float = 0
@@ -93,6 +94,8 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     private var unshuffled: [QueueItem] = []
     private var root: URL?
     private weak var library: LibraryStore?
+    private var wasInBackground = false
+    private weak var playingItemToRestore: AVPlayerItem?
     private var endObserver: NSObjectProtocol?
     private var failureObserver: NSKeyValueObservation?
     private var timeObserver: Any?
@@ -100,7 +103,6 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     private var sidecars: [SidecarSubtitle] = []
     private var sidecarCues: [SubtitleCue] = []
     private var lastSaved = Date.distantPast
-    private var backgroundVideoTrack: Int32?
     private var ownsAudioSession = false
     private static let repeatKey = "repeatMode", shuffleKey = "shufflePlayback"
     static let backgroundAudioKey = "backgroundAudio"
@@ -121,6 +123,7 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         repeatMode = RepeatMode(rawValue: defaults.string(forKey: Self.repeatKey) ?? "") ?? .off
         isShuffled = defaults.bool(forKey: Self.shuffleKey)
         super.init()
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
         configureRemoteCommands()
     }
 
@@ -295,10 +298,8 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     }
 
     private func startNative(_ url: URL, headers: [String: String]) {
-        // Audio is not a reason to refuse the video: activation fails while a
-        // phone call or another app holds the audio session.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        ownsAudioSession = (try? AVAudioSession.sharedInstance().setActive(true)) != nil
+        endVLCPictureInPicture()
+        activatePlaybackAudio()
         let asset = AVURLAsset(url: url, options: headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .timeDomain
@@ -362,11 +363,16 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         timeObserver = nil
     }
 
+    private func activatePlaybackAudio() {
+        // Allow silent playback if a phone call holds the audio session.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        ownsAudioSession = (try? AVAudioSession.sharedInstance().setActive(true)) != nil
+    }
+
     private func startVLC(_ url: URL, options: [String] = []) {
-        // VLC activates and releases its own audio session as its audio output starts and stops.
-        ownsAudioSession = false
+        activatePlaybackAudio()
         let vlc = VLCMediaPlayer(options: ["--no-video-title-show", "--quiet", "--no-metadata-network-access"])
-        vlc.drawable = vlcVideoView
+        XLCSetVideoOutput(vlc, vlcVideoView.displayLayer.sampleBufferRenderer)
         vlc.delegate = self
         let media = VLCMedia(url: url)
         for option in options { media.addOption(option) }
@@ -379,6 +385,7 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         vlc.rate = playbackSpeed
         vlcPlayer = vlc
         vlcIsPlaying = true
+        configureVLCPictureInPicture()
         vlc.play()
         // Sidecar files are added as VLC subtitle tracks; the first one is shown.
         for (offset, sidecar) in sidecars.enumerated() {
@@ -392,10 +399,11 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         vlcPlayer = nil
         previous?.delegate = nil
         if let previous {
-            // VLC stops asynchronously; retain its player and drawable until shutdown finishes.
+            // Late frames from this decoder must not replace the next item's video.
+            XLCSetVideoOutput(previous, nil)
+            vlcVideoView.displayLayer.sampleBufferRenderer.flush(removingDisplayedImage: true)
             _ = VLCShutdown(previous)
         }
-        backgroundVideoTrack = nil
         vlcIsPlaying = false
         vlcPosition = 0
         vlcTime = 0
@@ -438,11 +446,17 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     }
 
     private func updateVLCProgress(_ vlc: VLCMediaPlayer) {
+        let previousPlaying = vlcIsPlaying
+        let previousDuration = vlcDuration
         vlcIsPlaying = vlc.isPlaying
         vlcPosition = max(0, min(1, vlc.position))
         vlcTime = max(0, Double(vlc.time.intValue) / 1000)
         vlcDuration = max(0, Double(vlc.media?.length.intValue ?? 0) / 1000)
         vlcSeekable = vlc.isSeekable
+        vlcVideoView.synchronize(seconds: vlcTime, rate: vlcIsPlaying ? playbackSpeed : 0)
+        if previousPlaying != vlcIsPlaying || previousDuration != vlcDuration {
+            vlcPictureInPicture?.invalidatePlaybackState()
+        }
     }
 
     func toggleVLCPlayback() {
@@ -458,6 +472,8 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
         // VLC's time notifications pause too; keep the requested position usable for another skip.
         vlcPosition = position
         vlcTime = Double(vlcPlayer.media?.length.intValue ?? 0) / 1000 * Double(position)
+        vlcVideoView.synchronize(seconds: vlcTime, rate: vlcIsPlaying ? playbackSpeed : 0, seek: true)
+        vlcPictureInPicture?.invalidatePlaybackState()
         updateNowPlaying()
     }
 
@@ -526,6 +542,7 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     }
 
     func pause() {
+        playingItemToRestore = nil
         player.pause()
         vlcPlayer?.pause()
         persistPosition()
@@ -533,7 +550,9 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     }
 
     func stop() {
+        playingItemToRestore = nil
         persistPosition()
+        endVLCPictureInPicture()
         player.pause()
         player.replaceCurrentItem(with: nil)
         removeObservers()
@@ -564,20 +583,58 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     var backgroundAudioEnabled: Bool { UserDefaults.standard.bool(forKey: Self.backgroundAudioKey) }
 
     func enterBackground() {
-        guard backgroundAudioEnabled else { pause(); return }
+        wasInBackground = true
+        guard backgroundAudioEnabled || isPictureInPictureActive else { pause(); return }
         persistPosition()
-        // VLC must not render video while the app is in the background; keep its audio.
-        if let vlcPlayer, vlcPlayer.isPlaying, backgroundVideoTrack == nil {
-            backgroundVideoTrack = vlcPlayer.currentVideoTrackIndex
-            vlcPlayer.currentVideoTrackIndex = -1
-        }
     }
 
     func enterForeground() {
-        if let vlcPlayer, let track = backgroundVideoTrack {
-            vlcPlayer.currentVideoTrackIndex = track
+        guard wasInBackground else { return }
+        wasInBackground = false
+        guard isPresented, isPictureInPictureActive else { return }
+        // Opening XLC from its icon can leave the video in the system window.
+        // Return it before the foreground transition finishes, without reloading.
+        if let vlcPictureInPicture {
+            vlcPictureInPicture.stopPictureInPicture()
+        } else {
+            playingItemToRestore = isPlaying ? player.currentItem : nil
+            nativeVideoController?.allowsPictureInPicturePlayback = false
         }
-        backgroundVideoTrack = nil
+    }
+
+    fileprivate func nativePictureInPictureEnded(_ controller: AVPlayerViewController) {
+        controller.allowsPictureInPicturePlayback = true
+        guard controller === nativeVideoController else { return }
+        isPictureInPictureActive = false
+        // AVKit can pause when dismissing PiP. Resume only an item that was
+        // playing when XLC requested the return, never a user-paused video.
+        defer { playingItemToRestore = nil }
+        if let item = playingItemToRestore, item === player.currentItem, player.rate == 0 {
+            player.play()
+        }
+    }
+
+    private func configureVLCPictureInPicture() {
+        vlcVideoView.synchronize(seconds: resumedFrom ?? 0, rate: playbackSpeed, seek: true)
+        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        if vlcPictureInPicture == nil {
+            let source = AVPictureInPictureController.ContentSource(
+                sampleBufferDisplayLayer: vlcVideoView.displayLayer, playbackDelegate: self
+            )
+            let controller = AVPictureInPictureController(contentSource: source)
+            controller.canStartPictureInPictureAutomaticallyFromInline = true
+            controller.delegate = self
+            vlcPictureInPicture = controller
+        }
+        vlcPictureInPicture?.invalidatePlaybackState()
+    }
+
+    private func endVLCPictureInPicture() {
+        guard let controller = vlcPictureInPicture else { return }
+        controller.stopPictureInPicture()
+        controller.delegate = nil
+        vlcPictureInPicture = nil
+        isPictureInPictureActive = false
     }
 
     // MARK: Audio and subtitle tracks
@@ -746,7 +803,7 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         controller.allowsPictureInPicturePlayback = true
         controller.canStartPictureInPictureAutomaticallyFromInline = true
         controller.delegate = context.coordinator
-        context.coordinator.controller = controller
+        playback.nativeVideoController = controller
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
         tap.cancelsTouchesInView = false
         tap.delegate = context.coordinator
@@ -760,7 +817,6 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         controller.showsPlaybackControls = !playback.isMinimized
-        controller.canStartPictureInPictureAutomaticallyFromInline = !playback.isMinimized
         context.coordinator.onInteraction = onInteraction
         context.coordinator.onSkip = onSkip
     }
@@ -768,36 +824,20 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         var onInteraction: () -> Void
         var onSkip: (Double) -> Void
         let playback: PlaybackController
-        weak var controller: AVPlayerViewController?
-        private var observers: [NSObjectProtocol] = []
         init(playback: PlaybackController, onInteraction: @escaping () -> Void, onSkip: @escaping (Double) -> Void) {
             self.playback = playback
             self.onInteraction = onInteraction
             self.onSkip = onSkip
             super.init()
-            let center = NotificationCenter.default
-            // iOS pauses a player that is attached to a view when the app leaves the
-            // screen. Detach it so audio continues; picture in picture keeps it attached.
-            observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let controller = self.controller, self.playback.backgroundAudioEnabled,
-                          !self.playback.isPictureInPictureActive else { return }
-                    controller.player = nil
-                }
-            })
-            observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let controller = self.controller, controller.player == nil else { return }
-                    controller.player = self.playback.player
-                }
-            })
         }
-        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
         func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
             MainActor.assumeIsolated { playback.isPictureInPictureActive = true }
         }
         func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
-            MainActor.assumeIsolated { playback.isPictureInPictureActive = false }
+            MainActor.assumeIsolated { playback.nativePictureInPictureEnded(playerViewController) }
+        }
+        func playerViewController(_ playerViewController: AVPlayerViewController, failedToStartPictureInPictureWithError error: Error) {
+            MainActor.assumeIsolated { playback.nativePictureInPictureEnded(playerViewController) }
         }
         func playerViewController(_ playerViewController: AVPlayerViewController,
                                   restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
@@ -1066,17 +1106,26 @@ struct VLCPlaybackControls: View {
     @State private var position: Float = 0
     var body: some View {
         VStack(spacing: 12) {
-            Slider(value: Binding(get: { scrubbing ? position : playback.vlcPosition }, set: { position = $0 }), in: 0...1) { editing in
-                if editing { position = playback.vlcPosition }
-                scrubbing = editing
-                if !editing { playback.seekVLC(to: position) }
-                onEditingChanged(editing)
-            }
-            .disabled(!playback.vlcSeekable)
-            .accessibilityLabel("Playback position")
             HStack {
-                Text(time(playback.vlcTime)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                Spacer()
+                Text(time(playback.vlcTime))
+                Slider(value: Binding(get: { scrubbing ? position : playback.vlcPosition }, set: { position = $0 }), in: 0...1) { editing in
+                    if editing { position = playback.vlcPosition }
+                    scrubbing = editing
+                    if !editing { playback.seekVLC(to: position) }
+                    onEditingChanged(editing)
+                }
+                .disabled(!playback.vlcSeekable)
+                .accessibilityLabel("Playback position")
+                Text(time(playback.vlcDuration))
+            }
+            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                if let controller = playback.vlcPictureInPicture {
+                    VLCPictureInPictureButton(controller: controller)
+                } else {
+                    Color.clear.frame(width: 44, height: 44)
+                }
+                Spacer(minLength: 0)
                 if playback.paths.count > 1 {
                     Button { playback.previous(); onEditingChanged(false) } label: { Label("Previous", systemImage: "backward.end.fill") }
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).disabled(playback.index == 0)
@@ -1088,10 +1137,9 @@ struct VLCPlaybackControls: View {
                     Button { playback.next(); onEditingChanged(false) } label: { Label("Next", systemImage: "forward.end.fill") }
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).disabled(playback.index + 1 >= playback.paths.count)
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 // VLC formats can send audio to AirPlay speakers; video needs Screen Mirroring.
                 AirPlayButton().frame(width: 44, height: 44).accessibilityLabel("AirPlay audio")
-                Text(time(playback.vlcDuration)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
         }.padding(.horizontal, 24).padding(.vertical, 12)
     }

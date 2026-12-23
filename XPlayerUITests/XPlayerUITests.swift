@@ -268,6 +268,56 @@ final class XPlayerUITests: XCTestCase {
         }
     }
 
+    #if targetEnvironment(simulator)
+    @MainActor func testVideoReturnsAfterHome() async throws {
+        let bundle = Bundle(for: Self.self)
+        let files = try Dictionary(uniqueKeysWithValues: ["mp4", "mkv"].map { ext in
+            let url = try XCTUnwrap(bundle.url(forResource: "seek", withExtension: ext))
+            return ("/seek.\(ext)", try Data(contentsOf: url))
+        })
+        let server = try VideoHTTPServer(files: files)
+        defer { server.stop() }
+        let ready = expectation(description: "Picture in Picture fixtures ready")
+        server.start { ready.fulfill() }
+        await fulfillment(of: [ready], timeout: 5)
+        let port = try XCTUnwrap(server.port)
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        for ext in ["mp4", "mkv"] {
+            app.launch()
+            app.buttons["Library actions"].tap()
+            app.buttons["Open Network Video"].tap()
+            let field = app.textFields["networkURL"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText("http://127.0.0.1:\(port)/seek.\(ext)")
+            app.buttons["Play"].tap()
+            XCTAssertTrue(app.buttons["Minimize video"].waitForExistence(timeout: 5))
+            try await Task.sleep(for: .seconds(2))
+            XCUIDevice.shared.press(.home)
+            try await Task.sleep(for: .seconds(2))
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+            try await Task.sleep(for: .milliseconds(600))
+            // A playing time label alone can't detect a black surface. The test
+            // pattern has bright, saturated bars through the center of the screen.
+            let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8,
+                bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let colors = stride(from: 14 * 128, to: 18 * 128, by: 4).filter { offset in
+                let red = pixels[offset], green = pixels[offset + 1], blue = pixels[offset + 2]
+                return max(red, green, blue) - min(red, green, blue) > 100
+            }
+            XCTAssertGreaterThan(colors.count, 25, "Missing \(ext) video frame after returning to XLC")
+            capture("Restored \(ext)", from: XCUIScreen.main)
+            XCTAssertFalse(app.staticTexts["playbackError"].exists)
+            app.terminate()
+        }
+    }
+    #endif
+
     @MainActor private func checkSeekingAndSpeed(extension ext: String) async throws {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seek", withExtension: ext))
         let server = try VideoHTTPServer(files: ["/seek.\(ext)": Data(contentsOf: fixture)])

@@ -86,9 +86,13 @@ Tap the minimize button in the player toolbar to keep video playing in a small
 window while browsing xplayer. Tap the floating video to return to full size.
 The mini player has play, pause, and close controls.
 
-By default, audio keeps playing when you leave xplayer or lock the screen; turn
-this off in Help & About → Play Audio in Background. Apple-format videos (MP4,
-M4V, MOV) can continue in Picture in Picture, and the lock screen and Control
+To watch over other apps, go Home while a video is playing or tap the Picture
+in Picture button in the playback controls. For automatic playback, enable
+Start PiP Automatically in Settings → General → Picture in Picture. Tap the
+return button in the floating window to bring the video back to xplayer.
+
+By default, audio keeps playing when you leave xplayer or lock the screen. Turn
+this off in Help & About → Play Audio in Background. The lock screen and Control
 Center show play/pause, skip, and the timeline. Apple-format videos support
 AirPlay from the player controls. For MKV, AVI, WebM, and MPEG-TS, the AirPlay
 button sends audio to AirPlay speakers; use Screen Mirroring to show the video.

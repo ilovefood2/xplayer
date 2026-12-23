@@ -25,10 +25,12 @@
 		4FE3F73C69B62D2A5C5E1242 /* License.txt in Resources */ = {isa = PBXBuildFile; fileRef = E4D0A792D65910FEBD9C7956 /* License.txt */; };
 		510E893C514B3C08755D837E /* clip.mkv in Resources */ = {isa = PBXBuildFile; fileRef = F3A315C1F102C35A569FC2B5 /* clip.mkv */; };
 		51649EEFB39A812F2C4BE77B /* seek.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = D5C9DCF94FE645DF172DA4DA /* seek.mp4 */; };
+		536296F6DC7C872F784D505D /* VLCVideoOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = 987F2354356C63B48E6C5354 /* VLCVideoOutput.m */; };
 		58289B33F0FD4D1E555AE348 /* av1.webm in Resources */ = {isa = PBXBuildFile; fileRef = 4DB87782A76CFA73E7FB25CB /* av1.webm */; };
 		5BF089078C8D86125BDFEDBF /* clip.avi in Resources */ = {isa = PBXBuildFile; fileRef = C74D2B9AD21A99AFCFA929A8 /* clip.avi */; };
 		5CD5608949EA9B690AD843BF /* seek.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = D5C9DCF94FE645DF172DA4DA /* seek.mp4 */; };
 		65200DFEB331A3D565365015 /* VideoHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A8BA13245045940F6CDC57 /* VideoHTTPServer.swift */; };
+		66F2BC818452A11DEA3BF0F8 /* VLCPictureInPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67F342D6BF2C8DE706D486B9 /* VLCPictureInPicture.swift */; };
 		6B7D90ACD7CEFE37EB49DCE5 /* Subtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 830D59B212B9F553A88164A3 /* Subtitles.swift */; };
 		76D8588398565DD27FE25AFF /* MediaInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30D2B037FF044FD968C476E6 /* MediaInfo.swift */; };
 		77B82C8C206BF4F264B68F64 /* stream.ts in Resources */ = {isa = PBXBuildFile; fileRef = 04FD6885E45D991CCF86073D /* stream.ts */; };
@@ -106,11 +108,13 @@
 		549DE771ECEF0CE37832A5A1 /* Support.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Support.md; sourceTree = "<group>"; };
 		5CEED11CFE500CE3EE31324A /* PlayerLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerLayoutTests.swift; sourceTree = "<group>"; };
 		5EB1BF2AF54DC1EE28FC7370 /* controls.mp4 */ = {isa = PBXFileReference; path = controls.mp4; sourceTree = "<group>"; };
+		67F342D6BF2C8DE706D486B9 /* VLCPictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VLCPictureInPicture.swift; sourceTree = "<group>"; };
 		6CA5B4B2D6CA1DC81FA48196 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7A25B2379F2AE2B7B88B0F28 /* clip.mp4 */ = {isa = PBXFileReference; path = clip.mp4; sourceTree = "<group>"; };
 		7AC837B0431246CADD757CFC /* NetworkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkViews.swift; sourceTree = "<group>"; };
 		830D59B212B9F553A88164A3 /* Subtitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Subtitles.swift; sourceTree = "<group>"; };
 		90A8BA13245045940F6CDC57 /* VideoHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoHTTPServer.swift; sourceTree = "<group>"; };
+		987F2354356C63B48E6C5354 /* VLCVideoOutput.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VLCVideoOutput.m; sourceTree = "<group>"; };
 		9DDD3E055EB0BFF3E2923BCE /* FeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureTests.swift; sourceTree = "<group>"; };
 		A583B79A37F4D19894F41171 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A85C9DFF45E557986EF913A2 /* XPlayerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = XPlayerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -130,6 +134,7 @@
 		E39A8FB179B3EEEFB222126A /* ReleaseResourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseResourcesTests.swift; sourceTree = "<group>"; };
 		E42802D81AE239E03C92FBF8 /* PrivacyPolicy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = PrivacyPolicy.md; sourceTree = "<group>"; };
 		E4D0A792D65910FEBD9C7956 /* License.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = License.txt; sourceTree = "<group>"; };
+		E9D26F6ACFEDC9BBD4649096 /* VLCVideoOutput.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VLCVideoOutput.h; sourceTree = "<group>"; };
 		F3A315C1F102C35A569FC2B5 /* clip.mkv */ = {isa = PBXFileReference; path = clip.mkv; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -170,6 +175,9 @@
 				10D0C25E094FF06E930EB315 /* PlaylistViews.swift */,
 				A583B79A37F4D19894F41171 /* PrivacyInfo.xcprivacy */,
 				830D59B212B9F553A88164A3 /* Subtitles.swift */,
+				67F342D6BF2C8DE706D486B9 /* VLCPictureInPicture.swift */,
+				E9D26F6ACFEDC9BBD4649096 /* VLCVideoOutput.h */,
+				987F2354356C63B48E6C5354 /* VLCVideoOutput.m */,
 				B4F116935A655A1171FB88C5 /* XPlayerApp.swift */,
 				AA89EA5742409135C9A5A0FC /* Resources */,
 			);
@@ -442,6 +450,8 @@
 				E48CC45D315861E5F1205A99 /* PlaybackController.swift in Sources */,
 				31ACAEFAAA5FF3D83AA18E4C /* PlaylistViews.swift in Sources */,
 				6B7D90ACD7CEFE37EB49DCE5 /* Subtitles.swift in Sources */,
+				66F2BC818452A11DEA3BF0F8 /* VLCPictureInPicture.swift in Sources */,
+				536296F6DC7C872F784D505D /* VLCVideoOutput.m in Sources */,
 				3EA32FCF0CF8C8ED7DC0D08B /* XPlayerApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -522,6 +532,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ilovefood2.xplayer;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = XPlayer/VLCVideoOutput.h;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -543,6 +554,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ilovefood2.xplayer;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = XPlayer/VLCVideoOutput.h;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -599,7 +611,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 148;
+				CURRENT_PROJECT_VERSION = 149;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 468U2JDYD3;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -619,7 +631,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 4.11.148;
+				MARKETING_VERSION = 4.11.149;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -667,7 +679,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 148;
+				CURRENT_PROJECT_VERSION = 149;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 468U2JDYD3;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -681,7 +693,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 4.11.148;
+				MARKETING_VERSION = 4.11.149;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

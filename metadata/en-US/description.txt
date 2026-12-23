@@ -19,7 +19,7 @@ WATCH AT YOUR PACE
 Pick up where you left off in every video. Choose subtitles (SRT, WebVTT, ASS, SSA, and embedded tracks) and switch the audio language. Repeat or shuffle a folder or playlist. Double-tap the left or right side of the video to skip back or forward 15 seconds, and choose 0.25× to 2× playback speed.
 
 KEEP LISTENING
-Audio continues in the background, with lock-screen and Control Center controls. Apple-format videos play in Picture in Picture and over AirPlay.
+Watch in Picture in Picture while using other apps. Audio continues in the background, with lock-screen and Control Center controls. Apple-format videos also support AirPlay.
 
 SEE YOUR LIBRARY AT A GLANCE
 Thumbnails, durations, sizes, and watch progress for every video. Sort by name, date, or size, rename videos and folders, and share a video with other apps.
