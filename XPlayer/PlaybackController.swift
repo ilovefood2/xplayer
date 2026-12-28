@@ -192,8 +192,13 @@ final class PlaybackController: NSObject, ObservableObject, VLCMediaPlayerDelega
     }
 
     func minimize() {
-        guard isPresented else { return }
+        guard isPresented, error == nil else { return }
         isMinimized = true
+    }
+
+    func minimizeAfterDrag(_ translation: CGSize) {
+        guard hypot(translation.width, translation.height) >= 48 else { return }
+        minimize()
     }
 
     func expand() {
@@ -813,6 +818,10 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
         tap.require(toFail: doubleTap)
         controller.view.addGestureRecognizer(tap)
         controller.view.addGestureRecognizer(doubleTap)
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.dragged(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        controller.view.addGestureRecognizer(pan)
         return controller
     }
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
@@ -852,19 +861,39 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
             guard let view = tap.view else { return }
             onSkip(tap.location(in: view).x < view.bounds.midX ? -15 : 15)
         }
+        @MainActor @objc func dragged(_ pan: UIPanGestureRecognizer) {
+            guard pan.state == .ended else { return }
+            let translation = pan.translation(in: pan.view?.window)
+            playback.minimizeAfterDrag(CGSize(width: translation.x, height: translation.y))
+        }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var view = touch.view
             while let current = view, current !== gestureRecognizer.view {
-                if current is UIControl || current.accessibilityTraits.contains(.button) { return false }
+                if current is UIControl || !current.accessibilityTraits.isDisjoint(with: [.button, .adjustable]) { return false }
                 view = current.superview
             }
             return !UIAccessibility.isVoiceOverRunning
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTapsRequired == 2 && otherGestureRecognizer is UITapGestureRecognizer
+            if gestureRecognizer is UIPanGestureRecognizer {
+                // Reserve single-finger video drags for the mini player, leaving the timeline to AVKit.
+                return otherGestureRecognizer is UIPanGestureRecognizer && !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer)
+            }
+            return (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTapsRequired == 2 && otherGestureRecognizer is UITapGestureRecognizer
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTapsRequired != 2
+            (gestureRecognizer as? UITapGestureRecognizer)?.numberOfTapsRequired == 1
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder func horizontalPlayerControls() -> some View {
+        if #available(iOS 27.1, *) {
+            // The Duo's vertical bar can sit behind the full-screen video overlay.
+            toolbarVerticalBehavior(.disabled)
+        } else {
+            self
         }
     }
 }
@@ -963,6 +992,7 @@ struct PlayerScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(fullControls ? .visible : .hidden, for: .navigationBar)
             .toolbar { playerToolbar }
+            .horizontalPlayerControls()
         }
         .statusBarHidden(!controlsVisible && !minimized)
         .onReceive(playback.player.publisher(for: \.timeControlStatus)) { nativePlaying = $0 == .playing }
@@ -1009,6 +1039,9 @@ struct PlayerScreen: View {
                                         case .first(let value): skip(value.location.x < geometry.size.width / 2 ? -15 : 15)
                                         case .second: toggleControls()
                                         }
+                                    })
+                                    .simultaneousGesture(DragGesture(coordinateSpace: .global).onEnded { drag in
+                                        playback.minimizeAfterDrag(drag.translation)
                                     })
                                     .accessibilityRepresentation {
                                         Button(controlsVisible && playing && !voiceOverEnabled ? "Hide playback controls" : "Show playback controls", action: toggleControls)

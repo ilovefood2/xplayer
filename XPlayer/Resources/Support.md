@@ -82,8 +82,8 @@ Repeat (All or One), turn on Shuffle, or share the video.
 
 ## Background, Picture in Picture, and AirPlay
 
-Tap the minimize button in the player toolbar to keep video playing in a small
-window while browsing xplayer. Tap the floating video to return to full size.
+Drag in any direction on the video or tap the down arrow at the top to keep
+watching while you browse xplayer. Tap the floating video to return to full size.
 The mini player has play, pause, and close controls.
 
 To watch over other apps, go Home while a video is playing or tap the Picture

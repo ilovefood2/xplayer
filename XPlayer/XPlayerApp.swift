@@ -62,18 +62,25 @@ struct XPlayerApp: App {
 private struct PlayerOverlay: View {
     @ObservedObject var playback: PlaybackController
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
             let frame = playerFrame(in: geometry)
+            let insets = geometry.safeAreaInsets
+            let horizontalInset = max(insets.leading, insets.trailing)
             // Keep the same video surface attached while its size and position change.
             PlayerScreen(playback: playback)
                 .environment(\.colorScheme, .dark)
                 .tint(.mint)
                 .frame(width: frame.width, height: frame.height)
+                // NavigationStack draws its edge buttons past the content's safe area.
+                // Keep the mini player's rounded clip clear of them at full size.
+                .padding(.horizontal, playback.isMinimized ? 0 : horizontalInset)
                 .clipShape(RoundedRectangle(cornerRadius: playback.isMinimized ? 16 : 0))
                 .shadow(radius: playback.isMinimized ? 8 : 0)
                 .position(x: frame.midX, y: frame.midY)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: playback.isMinimized)
         }
         .background {
             if !playback.isMinimized { Color.black.ignoresSafeArea() }

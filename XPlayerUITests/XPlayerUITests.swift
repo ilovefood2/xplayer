@@ -318,11 +318,45 @@ final class XPlayerUITests: XCTestCase {
     }
     #endif
 
-    @MainActor private func checkSeekingAndSpeed(extension ext: String) async throws {
+    @MainActor func testDragToMinimizeAndExit() async throws {
+        for ext in ["mp4", "mkv"] {
+            let app = try await openSeekVideo(extension: ext)
+            let done = app.buttons["Done"]
+            let minimize = app.buttons["Minimize video"]
+            let video = ext == "mkv" ? app.buttons["playerVideo"] : app.otherElements["nativeVideo"]
+            XCTAssertTrue(done.waitForExistence(timeout: 5))
+            XCTAssertTrue(done.isHittable && minimize.isHittable)
+            XCTAssertEqual(done.frame.midY, minimize.frame.midY, accuracy: 5)
+            XCTAssertLessThan(done.frame.midY, video.frame.midY)
+            let hidden = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: done)
+            await fulfillment(of: [hidden], timeout: 8)
+
+            // Start with controls hidden, then drag again after each expansion.
+            for delta in [CGVector(dx: 90, dy: 0), CGVector(dx: -90, dy: 0),
+                          CGVector(dx: 0, dy: 80), CGVector(dx: 0, dy: -80), CGVector(dx: -55, dy: 55)] {
+                let start = video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(delta))
+                let expand = app.buttons["expandVideo"]
+                guard expand.waitForExistence(timeout: 3) else {
+                    XCTFail("Dragging \(ext) by \(delta) did not minimize the video")
+                    return
+                }
+                XCTAssertEqual(app.buttons["miniPlayPause"].label, "Pause video")
+                expand.tap()
+                XCTAssertTrue(done.waitForExistence(timeout: 3))
+            }
+            XCTAssertTrue(done.isHittable)
+            done.tap()
+            XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["expandVideo"].exists)
+        }
+    }
+
+    @MainActor private func openSeekVideo(extension ext: String) async throws -> XCUIApplication {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seek", withExtension: ext))
         let server = try VideoHTTPServer(files: ["/seek.\(ext)": Data(contentsOf: fixture)])
-        defer { server.stop() }
-        let ready = expectation(description: "Seek/speed fixture ready")
+        addTeardownBlock { server.stop() }
+        let ready = expectation(description: "Playback fixture ready")
         server.start { ready.fulfill() }
         await fulfillment(of: [ready], timeout: 5)
         let app = XCUIApplication()
@@ -334,6 +368,11 @@ final class XPlayerUITests: XCTestCase {
         field.tap()
         field.typeText("http://127.0.0.1:\(try XCTUnwrap(server.port))/seek.\(ext)")
         app.buttons["Play"].tap()
+        return app
+    }
+
+    @MainActor private func checkSeekingAndSpeed(extension ext: String) async throws {
+        let app = try await openSeekVideo(extension: ext)
         let speedButton = app.buttons["playbackSpeed"]
         XCTAssertTrue(speedButton.waitForExistence(timeout: 5))
         let hidden = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: app.buttons["Done"])
@@ -434,8 +473,11 @@ final class XPlayerUITests: XCTestCase {
             let done = app.buttons["Done"]
             XCTAssertTrue(done.waitForExistence(timeout: 5))
             XCTAssertTrue(done.isHittable, "\(file): Done must be reachable in landscape")
+            capture("Landscape \(file) player", from: XCUIScreen.main)
             let playerWindow = largestWindow(app)
             XCTAssertGreaterThan(playerWindow.width, playerWindow.height, "\(file): player did not rotate: \(playerWindow)")
+            XCTAssertTrue(playerWindow.contains(done.frame))
+            XCTAssertEqual(done.frame.midY, app.buttons["Minimize video"].frame.midY, accuracy: 5)
             XCTAssertTrue(app.buttons["playbackSpeed"].isHittable, "\(file): speed must be reachable in landscape")
             if vlc {
                 XCTAssertTrue(app.buttons["vlcPlayPause"].isHittable)
@@ -443,7 +485,6 @@ final class XPlayerUITests: XCTestCase {
             }
             try await Task.sleep(for: .seconds(1))
             XCTAssertFalse(app.staticTexts["playbackError"].exists, "\(file) failed to play in landscape")
-            capture("Landscape \(file) player", from: app)
             // Controls auto-hide after 3 seconds; reveal them again if they did.
             let video = vlc ? app.buttons["playerVideo"] : app.otherElements["nativeVideo"]
             for _ in 0..<3 where !(done.waitForExistence(timeout: 1) && done.isHittable) { video.tap() }
