@@ -139,7 +139,7 @@ final class XPlayerUITests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "file:///tmp/test.mp4".count))
         field.typeText("http://127.0.0.1:1/test.mp4")
         app.buttons["Play"].tap()
-        XCTAssertTrue(app.navigationBars["test.mp4"].waitForExistence(timeout: 5))
+        assertPlayerTitle("test.mp4", in: app)
         XCTAssertTrue(app.staticTexts["playbackError"].waitForExistence(timeout: 20))
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
@@ -163,7 +163,7 @@ final class XPlayerUITests: XCTestCase {
         field.tap()
         field.typeText("http://127.0.0.1:\(try XCTUnwrap(server.port))/clip.mkv")
         app.buttons["Play"].tap()
-        XCTAssertTrue(app.navigationBars["clip.mkv"].waitForExistence(timeout: 5))
+        assertPlayerTitle("clip.mkv", in: app)
         XCTAssertTrue(app.buttons["vlcPlayPause"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.sliders["Playback position"].exists)
         XCTAssertFalse(app.staticTexts["playbackError"].exists)
@@ -259,7 +259,7 @@ final class XPlayerUITests: XCTestCase {
             let paused = expectation(for: NSPredicate(format: "label == 'Play video'"), evaluatedWith: toggle)
             await fulfillment(of: [paused], timeout: 5)
             expand.tap()
-            XCTAssertTrue(app.navigationBars["seek.\(ext)"].waitForExistence(timeout: 5))
+            assertPlayerTitle("seek.\(ext)", in: app)
             XCTAssertFalse(expand.exists)
             minimize.tap()
             app.buttons["closeMiniPlayer"].tap()
@@ -317,6 +317,13 @@ final class XPlayerUITests: XCTestCase {
         }
     }
     #endif
+
+    @MainActor private func assertPlayerTitle(_ name: String, in app: XCUIApplication,
+                                              file: StaticString = #filePath, line: UInt = #line) {
+        let title = app.staticTexts["playerTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertEqual(title.label, name, file: file, line: line)
+    }
 
     @MainActor func testDragToMinimizeAndExit() async throws {
         for ext in ["mp4", "mkv"] {
@@ -479,16 +486,22 @@ final class XPlayerUITests: XCTestCase {
             XCTAssertTrue(playerWindow.contains(done.frame))
             XCTAssertEqual(done.frame.midY, app.buttons["Minimize video"].frame.midY, accuracy: 5)
             XCTAssertTrue(app.buttons["playbackSpeed"].isHittable, "\(file): speed must be reachable in landscape")
+            XCTAssertEqual(done.frame.midY, app.buttons["playbackSpeed"].frame.midY, accuracy: 5)
+            XCTAssertLessThanOrEqual(done.frame.maxY, playerWindow.midY)
             if vlc {
                 XCTAssertTrue(app.buttons["vlcPlayPause"].isHittable)
                 XCTAssertTrue(app.sliders["Playback position"].isHittable)
             }
             try await Task.sleep(for: .seconds(1))
             XCTAssertFalse(app.staticTexts["playbackError"].exists, "\(file) failed to play in landscape")
-            // Controls auto-hide after 3 seconds; reveal them again if they did.
+            // The exit button must come back with the video controls on both engines.
             let video = vlc ? app.buttons["playerVideo"] : app.otherElements["nativeVideo"]
-            for _ in 0..<3 where !(done.waitForExistence(timeout: 1) && done.isHittable) { video.tap() }
+            let hidden = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: done)
+            await fulfillment(of: [hidden], timeout: 6)
+            video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            XCTAssertTrue(done.waitForExistence(timeout: 3))
             XCTAssertTrue(done.isHittable)
+            XCTAssertTrue(app.buttons["playbackSpeed"].isHittable)
             done.tap()
             XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
         }

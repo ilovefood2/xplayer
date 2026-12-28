@@ -887,14 +887,13 @@ struct NativeVideoPlayer: UIViewControllerRepresentable {
     }
 }
 
-private extension View {
-    @ViewBuilder func horizontalPlayerControls() -> some View {
-        if #available(iOS 27.1, *) {
-            // The Duo's vertical bar can sit behind the full-screen video overlay.
-            toolbarVerticalBehavior(.disabled)
-        } else {
-            self
-        }
+private struct PlayerHeaderButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.55 : 1)
     }
 }
 
@@ -913,7 +912,10 @@ struct PlayerScreen: View {
     private var minimized: Bool { playback.isMinimized }
     private var fullControls: Bool { controlsVisible && !minimized }
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            // Keep these actions in the player's own layout. On Duo, system
+            // navigation items can move to the side of the underlying tab view.
+            if fullControls { playerHeader }
             VStack(spacing: 0) {
                 videoSurface
                     .accessibilityHidden(minimized)
@@ -986,14 +988,8 @@ struct PlayerScreen: View {
                         .accessibilityLabel(seekFeedback < 0 ? "Back 15 seconds" : "Forward 15 seconds")
                 }
             }
-            .ignoresSafeArea(edges: !controlsVisible && !minimized ? .all : [])
-            .background(.black)
-            .navigationTitle(minimized ? "" : playback.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(fullControls ? .visible : .hidden, for: .navigationBar)
-            .toolbar { playerToolbar }
-            .horizontalPlayerControls()
         }
+        .background(.black)
         .statusBarHidden(!controlsVisible && !minimized)
         .onReceive(playback.player.publisher(for: \.timeControlStatus)) { nativePlaying = $0 == .playing }
         .onChange(of: playing) { _, _ in showControls() }
@@ -1077,35 +1073,57 @@ struct PlayerScreen: View {
         }
     }
 
-    @ToolbarContentBuilder private var playerToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarLeading) {
-            Button("Done", systemImage: "xmark", action: playback.close).labelStyle(.iconOnly)
-            Button("Minimize video", systemImage: "chevron.down", action: playback.minimize)
-                .labelStyle(.iconOnly)
-                .disabled(playback.error != nil)
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            if playback.hasOptions {
-                Button("Playback options", systemImage: "ellipsis.circle") { showingOptions = true; showControls() }
-                    .labelStyle(.iconOnly).accessibilityIdentifier("playerOptions")
-                    .popover(isPresented: $showingOptions) { PlayerOptionsPanel(playback: playback) }
+    private var playerHeader: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                Button("Done", systemImage: "xmark", action: playback.close)
+                    .accessibilityHint("Close the video and return to browsing")
+                Button("Minimize video", systemImage: "chevron.down", action: playback.minimize)
+                    .disabled(playback.error != nil)
             }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(playback.speedLabel) { showingSpeed = true; showControls() }
-                .accessibilityLabel("Playback speed, \(playback.speedLabel)")
-                .accessibilityIdentifier("playbackSpeed")
-                .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
-                .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
-                .popover(isPresented: $showingSpeed) {
-                    VStack(spacing: 16) {
-                        HStack { Text("Playback speed"); Spacer(); Text(playback.speedLabel).monospacedDigit() }
-                        Slider(value: Binding(get: { playback.playbackSpeed }, set: playback.setPlaybackSpeed), in: 0.25...2, step: 0.25)
-                            .accessibilityLabel("Playback speed")
-                            .accessibilityValue(playback.speedLabel)
-                        HStack { Text("0.25×"); Spacer(); Text("2×") }.font(.caption).foregroundStyle(.secondary)
-                    }.padding(20).frame(width: 280).presentationCompactAdaptation(.popover)
+            .background(.white.opacity(0.13), in: Capsule())
+
+            Text(playback.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("playerTitle")
+
+            HStack(spacing: 0) {
+                if playback.hasOptions {
+                    Button("Playback options", systemImage: "ellipsis.circle") { showingOptions = true; showControls() }
+                        .accessibilityIdentifier("playerOptions")
+                        .popover(isPresented: $showingOptions) { PlayerOptionsPanel(playback: playback) }
                 }
+                speedButton
+            }
+            .background(.white.opacity(0.13), in: Capsule())
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(PlayerHeaderButtonStyle())
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .layoutPriority(1)
+    }
+
+    private var speedButton: some View {
+        Button { showingSpeed = true; showControls() } label: {
+            Text(playback.speedLabel).lineLimit(1).padding(.horizontal, 10)
+        }
+        .accessibilityLabel("Playback speed, \(playback.speedLabel)")
+        .accessibilityIdentifier("playbackSpeed")
+        .accessibilityAction(named: "Skip back 15 seconds") { skip(-15) }
+        .accessibilityAction(named: "Skip forward 15 seconds") { skip(15) }
+        .popover(isPresented: $showingSpeed) {
+            VStack(spacing: 16) {
+                HStack { Text("Playback speed"); Spacer(); Text(playback.speedLabel).monospacedDigit() }
+                Slider(value: Binding(get: { playback.playbackSpeed }, set: playback.setPlaybackSpeed), in: 0.25...2, step: 0.25)
+                    .accessibilityLabel("Playback speed")
+                    .accessibilityValue(playback.speedLabel)
+                HStack { Text("0.25×"); Spacer(); Text("2×") }.font(.caption).foregroundStyle(.secondary)
+            }.padding(20).frame(width: 280).presentationCompactAdaptation(.popover)
         }
     }
     private func showControls() {
