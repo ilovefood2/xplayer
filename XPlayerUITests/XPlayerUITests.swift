@@ -359,6 +359,57 @@ final class XPlayerUITests: XCTestCase {
         }
     }
 
+    @MainActor func testMoveMiniPlayerToEveryCorner() async throws {
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for ext in ["mp4", "mkv"] {
+            let app = try await openSeekVideo(extension: ext)
+            let minimize = app.buttons["Minimize video"]
+            XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+            minimize.tap()
+            let video = app.buttons["expandVideo"]
+            let toggle = app.buttons["miniPlayPause"]
+            let close = app.buttons["closeMiniPlayer"]
+            XCTAssertTrue(video.waitForExistence(timeout: 5))
+            let window = largestWindow(app)
+            for (right, bottom) in [(false, false), (true, false), (true, true), (false, true)] {
+                let start = video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                let target = app.coordinate(withNormalizedOffset: CGVector(dx: right ? 0.8 : 0.2, dy: bottom ? 0.8 : 0.2))
+                start.press(forDuration: 0.1, thenDragTo: target)
+                let docked = expectation(for: NSPredicate { _, _ in
+                    guard video.exists, close.exists else { return false }
+                    let frame = video.frame.union(close.frame)
+                    return window.contains(frame) && (frame.midX > window.midX) == right && (frame.midY > window.midY) == bottom
+                }, evaluatedWith: video)
+                await fulfillment(of: [docked], timeout: 3)
+                XCTAssertTrue(toggle.isHittable && close.isHittable)
+                XCTAssertEqual(toggle.label, "Pause video")
+            }
+            capture("Moved \(ext) mini player", from: XCUIScreen.main)
+            let lastPosition = video.frame
+            video.tap()
+            XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+            minimize.tap()
+            XCTAssertTrue(video.waitForExistence(timeout: 5))
+            XCTAssertEqual(video.frame.midX, lastPosition.midX, accuracy: 2)
+            XCTAssertEqual(video.frame.midY, lastPosition.midY, accuracy: 2)
+            if ext == "mkv" {
+                selectTab("Playlists", in: app)
+                XCUIDevice.shared.orientation = .landscapeLeft
+                let rotated = expectation(for: NSPredicate { _, _ in
+                    let screen = self.largestWindow(app)
+                    let frame = video.frame.union(close.frame)
+                    return screen.width > screen.height && screen.contains(frame) &&
+                        frame.midX < screen.midX && frame.midY > screen.midY
+                }, evaluatedWith: video)
+                await fulfillment(of: [rotated], timeout: 5)
+                capture("Bottom left after rotation", from: XCUIScreen.main)
+            }
+            close.tap()
+            XCTAssertFalse(video.exists)
+        }
+    }
+
     @MainActor private func openSeekVideo(extension ext: String) async throws -> XCUIApplication {
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seek", withExtension: ext))
         let server = try VideoHTTPServer(files: ["/seek.\(ext)": Data(contentsOf: fixture)])

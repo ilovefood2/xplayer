@@ -83,7 +83,8 @@ Repeat (All or One), turn on Shuffle, or share the video.
 ## Background, Picture in Picture, and AirPlay
 
 Drag in any direction on the video or tap the down arrow at the top to keep
-watching while you browse xplayer. Tap the floating video to return to full size.
+watching while you browse xplayer. Drag the mini player to any corner and
+release to dock it there. Tap the floating video to return to full size.
 The mini player has play, pause, and close controls.
 
 To watch over other apps, go Home while a video is playing or tap the Picture

@@ -63,10 +63,19 @@ private struct PlayerOverlay: View {
     @ObservedObject var playback: PlaybackController
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedCorner: UnitPoint?
+    @GestureState private var dragOffset: CGSize?
+
+    private var corner: UnitPoint {
+        selectedCorner ?? (layoutDirection == .rightToLeft ? .bottomLeading : .bottomTrailing)
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            let frame = playerFrame(in: geometry)
+            let bounds = CGRect(origin: .zero, size: geometry.size)
+            let layout = playerLayout(in: geometry, bounds: bounds)
+            let resting = playback.isMinimized ? layout.miniFrame(at: corner) : layout.fullFrame
+            let frame = playback.isMinimized ? layout.draggedFrame(from: resting, by: dragOffset) : resting
             // Keep the same video surface attached while its size and position change.
             PlayerScreen(playback: playback)
                 .environment(\.colorScheme, .dark)
@@ -74,58 +83,86 @@ private struct PlayerOverlay: View {
                 .frame(width: frame.width, height: frame.height)
                 .clipShape(RoundedRectangle(cornerRadius: playback.isMinimized ? 16 : 0))
                 .shadow(radius: playback.isMinimized ? 8 : 0)
+                .highPriorityGesture(moveMiniPlayer(from: resting, in: bounds),
+                                     including: playback.isMinimized ? .all : .subviews)
                 .position(x: frame.midX, y: frame.midY)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: playback.isMinimized)
+                .animation(reduceMotion || dragOffset != nil ? nil : .snappy(duration: 0.25), value: dragOffset == nil)
         }
         .background {
             if !playback.isMinimized { Color.black.ignoresSafeArea() }
         }
     }
 
-    private func playerFrame(in geometry: GeometryProxy) -> CGRect {
+    private func moveMiniPlayer(from frame: CGRect, in bounds: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($dragOffset) { value, offset, _ in
+                offset = value.translation
+            }
+            .onEnded { value in
+                guard playback.isMinimized else { return }
+                selectedCorner = PlayerLayout.nearestCorner(from: frame, by: value.translation, in: bounds)
+            }
+    }
+
+    private func playerLayout(in geometry: GeometryProxy, bounds: CGRect) -> PlayerLayout {
         var folds: [CGRect] = []
         var occlusions: [CGRect] = []
         if #available(iOS 27.1, *) {
             folds = geometry.reservedRegions(kind: .division, layoutDirectionBehavior: .fixed).map(\.frame)
             occlusions = geometry.reservedRegions(kind: .occlusion, layoutDirectionBehavior: .fixed).map(\.frame)
         }
-        let bounds = CGRect(origin: .zero, size: geometry.size)
-        if playback.isMinimized {
-            return PlayerLayout.miniFrame(in: bounds, avoiding: folds + occlusions, rightToLeft: layoutDirection == .rightToLeft)
-        }
-        // When a fold divides the display, keep the video and its controls together.
-        return folds.isEmpty ? bounds : PlayerLayout.fullFrame(in: bounds, avoiding: folds + occlusions)
+        return PlayerLayout(bounds: bounds, folds: folds, occlusions: occlusions)
     }
 }
 
-enum PlayerLayout {
-    static func miniFrame(in bounds: CGRect, avoiding regions: [CGRect], rightToLeft: Bool = false) -> CGRect {
-        // Leave room for the system tab bar on compact iPhones.
-        let bottom = min(58, bounds.height / 4)
-        let safeBounds = CGRect(x: bounds.minX + 12, y: bounds.minY + 12,
-                                width: max(0, bounds.width - 24), height: max(0, bounds.height - bottom - 12))
-        let preferredWidth = min(280, max(180, bounds.width * 0.55))
-        let candidates = clearAreas(in: safeBounds, avoiding: regions).map { area in
-            let width = min(preferredWidth, area.width, max(0, (area.height - 44) * 16 / 9))
-            let height = min(area.height, width * 9 / 16 + 44)
-            let x = rightToLeft ? area.minX : area.maxX - width
-            return CGRect(x: x, y: area.maxY - height, width: width, height: height)
-        }
-        return candidates.max { first, second in
-            if first.width != second.width { return first.width < second.width }
-            if first.maxY != second.maxY { return first.maxY < second.maxY }
-            return rightToLeft ? first.minX > second.minX : first.maxX < second.maxX
-        } ?? .zero
-    }
+struct PlayerLayout {
+    let bounds: CGRect
+    var folds: [CGRect] = []
+    var occlusions: [CGRect] = []
 
-    static func fullFrame(in bounds: CGRect, avoiding regions: [CGRect]) -> CGRect {
-        clearAreas(in: bounds, avoiding: regions).max {
+    var fullFrame: CGRect {
+        guard !folds.isEmpty else { return bounds }
+        return clearAreas(in: bounds).max {
             $0.width * $0.height < $1.width * $1.height
         } ?? bounds
     }
 
-    private static func clearAreas(in bounds: CGRect, avoiding regions: [CGRect]) -> [CGRect] {
-        regions.reduce([bounds]) { areas, region in
+    static func nearestCorner(from frame: CGRect, by offset: CGSize, in bounds: CGRect) -> UnitPoint {
+        UnitPoint(x: frame.midX + offset.width < bounds.midX ? 0 : 1,
+                  y: frame.midY + offset.height < bounds.midY ? 0 : 1)
+    }
+
+    func miniFrame(at corner: UnitPoint) -> CGRect {
+        let target = CGPoint(x: bounds.minX + bounds.width * corner.x, y: bounds.minY + bounds.height * corner.y)
+        return miniFrame(closestTo: target)
+    }
+
+    func draggedFrame(from frame: CGRect, by offset: CGSize?) -> CGRect {
+        guard let offset else { return frame }
+        return miniFrame(closestTo: CGPoint(x: frame.midX + offset.width, y: frame.midY + offset.height))
+    }
+
+    private func miniFrame(closestTo target: CGPoint) -> CGRect {
+        // Keep both the navigation actions and the bottom tabs accessible.
+        let safeBounds = bounds.insetBy(dx: min(12, bounds.width / 4), dy: min(58, bounds.height / 4))
+        let preferredWidth = min(280, max(180, bounds.width * 0.55))
+        let candidates = clearAreas(in: safeBounds).map { area in
+            let width = min(preferredWidth, area.width, max(0, (area.height - 44) * 16 / 9))
+            let height = min(area.height, width * 9 / 16 + 44)
+            let x = min(max(area.minX, target.x - width / 2), area.maxX - width)
+            let y = min(max(area.minY, target.y - height / 2), area.maxY - height)
+            return CGRect(x: x, y: y, width: width, height: height)
+        }
+        // A cutout can leave a thin strip that is too small for the player controls.
+        let minimumWidth = min(160, candidates.map(\.width).max() ?? 0)
+        return candidates.filter { $0.width >= minimumWidth }.min {
+            hypot($0.midX - target.x, $0.midY - target.y) < hypot($1.midX - target.x, $1.midY - target.y)
+        } ?? .zero
+    }
+
+    private func clearAreas(in bounds: CGRect) -> [CGRect] {
+        (folds + occlusions).reduce([bounds]) { areas, region in
             areas.flatMap { area -> [CGRect] in
                 let blocked = area.intersection(region)
                 guard !blocked.isNull else { return [area] }
